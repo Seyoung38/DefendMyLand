@@ -1,203 +1,345 @@
+
 import java.awt.*;
 import java.awt.event.*;
 import javax.swing.*;
 
-class GameScreen extends JPanel{
-	//보드 크기 설정
-	static final int BOARD_WIDTH = 480;
-	static final int BOARD_HEIGHT = 600;
-	
-	// 아군 배치 영역의 왼쪽 위 좌표와 격자 크기
-	private static final int GRID_X = 80;
-	private static final int GRID_Y = 120;
-	private static final int GRID_COUNT = 4;    // 가로 4칸, 세로 4칸
-	private static final int CELL_SIZE = 80;    // 한 칸의 가로·세로 길이
-	
-	//웨이브와 타이머 변수
-	private int wave = 1;
-	private int NextTime = 30;
+class GameScreen extends JPanel {
+    // 보드 크기 설정
+    static final int BOARD_WIDTH = 480;
+    static final int BOARD_HEIGHT = 600;
 
-	//타이머 이미지
-	private Image timerImage;
+    // 아군 배치 영역의 좌표와 격자 크기
+    private static final int GRID_X = 80;
+    private static final int GRID_Y = 120;
+    private static final int GRID_COUNT = 4;
+    private static final int CELL_SIZE = 80;
 
-	//타이머 객체
-	private Timer waveTimer;
+    // 유닛 소환 비용
+    private static final int SUMMON_COST = 5;
 
-	//몬스터 매니저 객체
-	private final MonsterManager monsterManager = new MonsterManager();
-	
-	//유닛 매니저
-	private final UnitManager unitManager = new UnitManager(GRID_COUNT);
-	
-	private int draggedCell = -1;  // -1이면 잡고 있는 유닛이 없다.
-	private final Point dragCenter = new Point();
-	
-	private final Timer moveTimer;
-	
+    // 웨이브와 타이머 변수
+    private int wave = 1;
+    private int NextTime = 30;
 
-	public GameScreen() {
-		setPreferredSize(new Dimension(BOARD_WIDTH, BOARD_HEIGHT));
-		setLayout(null);
+    // 시작 돈과 라이프
+    private int money = 30;
+    private int lives = 30;
 
-		// 보드 하단 80픽셀 공간의 가운데에 소환 버튼을 배치한다.
-		int buttonWidth = 120;
-		int buttonHeight = 36;
-		JButton summonButton = new JButton("유닛 소환");
-		summonButton.setBounds(
-		    (BOARD_WIDTH - buttonWidth) / 2,
-		    520 + (BOARD_HEIGHT - 520 - buttonHeight) / 2,
-		    buttonWidth,
-		    buttonHeight
-		);
-		
-		summonButton.addActionListener(e -> {
-		    unitManager.summon();
-		    summonButton.setEnabled(!unitManager.isFull());
-		    repaint();
-		});
-		
-		add(summonButton);
-		installUnitDrag();
+    // 게임 종료 여부
+    private boolean gameOver = false;
 
-		ImageIcon icon = new ImageIcon("assets/StopWatch.png");
-		timerImage = icon.getImage();
+    // 타이머 이미지
+    private Image timerImage;
 
-		//게임이 열리면 1웨이브의 첫 몬스터가 바로 나옴
-		monsterManager.startWave(wave);
+    // 타이머 객체
+    private Timer waveTimer;
 
-		//웨이브 타이머 설정
-		waveTimer = new Timer(1000, e -> {
-			NextTime--;
-			
-			if(NextTime <= 0) {
-				wave++;
-				NextTime = 30;
-				
-				 monsterManager.startWave(wave);
-			}
+    // 몬스터 매니저 객체
+    private final MonsterManager monsterManager = new MonsterManager();
 
-			repaint();
-		});
-		waveTimer.start();
+    // 유닛 매니저 객체
+    private final UnitManager unitManager = new UnitManager(GRID_COUNT);
 
-		moveTimer = new Timer(25, e -> {
-		    monsterManager.moveMonsters();
-		    repaint();
-		});
-		
-		moveTimer.start();
-	}
-	
-	//마우스 좌표를 0~15번 칸 번호를 변환. 격자 밖이며 -1
-	private int cellAt(int x, int y ) {
-		int dx = x - GRID_X;
-		int dy = y - GRID_Y;
-		int size = GRID_COUNT * CELL_SIZE;
-		
-		if(dx < 0 || dy < 0 || dx >= size || dy >= size) return -1;
-		
-		int row = dy / CELL_SIZE;
-		int col = dx / CELL_SIZE;
-		return row * GRID_COUNT + col;
-	}
-	
-	private void installUnitDrag() {
-	    MouseAdapter mouse = new MouseAdapter() {
-	        private int offsetX;
-	        private int offsetY;
+    // 드래그 중인 유닛 정보
+    private int draggedCell = -1;
+    private final Point dragCenter = new Point();
 
-	        @Override
-	        public void mousePressed(MouseEvent e) {
-	            if (!SwingUtilities.isLeftMouseButton(e)) return;
+    // 몬스터 이동 타이머
+    private final Timer moveTimer;
 
-	            int cell = cellAt(e.getX(), e.getY());
-	            if (!unitManager.hasUnit(cell)) return;
+    public GameScreen() {
+        setPreferredSize(new Dimension(BOARD_WIDTH, BOARD_HEIGHT));
+        setLayout(null);
 
-	            draggedCell = cell;
-	            dragCenter.setLocation(
-	                    GRID_X + (cell % GRID_COUNT) * CELL_SIZE + CELL_SIZE / 2,
-	                    GRID_Y + (cell / GRID_COUNT) * CELL_SIZE + CELL_SIZE / 2);
+        // 보드 하단에 유닛 소환 버튼 배치
+        int buttonWidth = 120;
+        int buttonHeight = 36;
 
-	            // 유닛 가장자리를 잡아도 그림이 갑자기 커서 중앙으로 튀지 않게 한다.
-	            offsetX = dragCenter.x - e.getX();
-	            offsetY = dragCenter.y - e.getY();
-	            repaint();
-	        }
+        JButton summonButton = new JButton("유닛 소환 (5)");
 
-	        @Override
-	        public void mouseDragged(MouseEvent e) {
-	            if (draggedCell == -1) return;
+        summonButton.setBounds(
+            (BOARD_WIDTH - buttonWidth) / 2,
+            520 + (BOARD_HEIGHT - 520 - buttonHeight) / 2,
+            buttonWidth,
+            buttonHeight
+        );
 
-	            dragCenter.setLocation(e.getX() + offsetX, e.getY() + offsetY);
-	            repaint();
-	        }
+        // 돈이 충분하고 빈칸이 있을 때 유닛 소환
+        summonButton.addActionListener(e -> {
+            if (gameOver) return;
 
-	        @Override
-	        public void mouseReleased(MouseEvent e) {
-	            if (!SwingUtilities.isLeftMouseButton(e) || draggedCell == -1) return;
+            if (money < SUMMON_COST) {
+                JOptionPane.showMessageDialog(this, "돈이 부족합니다.");
+                return;
+            }
 
-	            int targetCell = cellAt(e.getX(), e.getY());
-	            unitManager.moveUnit(draggedCell, targetCell);
-	            draggedCell = -1;
-	            repaint();
-	        }
-	    };
+            if (unitManager.isFull()) {
+                JOptionPane.showMessageDialog(this, "유닛을 배치할 공간이 없습니다.");
+                return;
+            }
 
-	    addMouseListener(mouse);       // 누르기와 놓기
-	    addMouseMotionListener(mouse); // 누른 채 움직이기
-	}
-	
-	//전체적인 배경을 그리는 함수
-	static void drawBoardBackground(Graphics g) {
-		//몬스터 이동 경로
-		g.setColor(new Color(139,90,43));
-		g.fillRect(0, 40, 480, 480);
-		
-		// 아군 배치 영역
-		int gridSize = GRID_COUNT * CELL_SIZE;
-		g.setColor(new Color(144, 190, 110));
-		g.fillRect(GRID_X, GRID_Y, gridSize, gridSize);
+            money -= SUMMON_COST;
+            unitManager.summon();
 
-		// 내부에 세로선 3개와 가로선 3개를 그려 16칸으로 나눈다.
-		g.setColor(new Color(95, 140, 78));
-		for (int i = 1; i < GRID_COUNT; i++) {
-		    int x = GRID_X + i * CELL_SIZE;
-		    int y = GRID_Y + i * CELL_SIZE;
+            summonButton.setEnabled(!unitManager.isFull());
+            repaint();
+        });
 
-		    g.drawLine(x, GRID_Y, x, GRID_Y + gridSize - 1);
-		    g.drawLine(GRID_X, y, GRID_X + gridSize - 1, y);
-		}
-	}
-	
-	//배경 그리기
-	protected void paintComponent(Graphics g) {
-		super.paintComponent(g);
-		
-		drawBoardBackground(g);
-		unitManager.drawUnits(g, GRID_X, GRID_Y, CELL_SIZE, draggedCell);
-		//배경을 모두 그린 뒤 그 위에 몬스터를 그림
-		monsterManager.drawMonsters(g);
+        add(summonButton);
 
-		//상단 상태 표시줄
-		g.setColor(new Color(45,45,45));
-		g.fillRect(0,0,480,40);
+        installUnitDrag();
 
-		g.setColor(Color.WHITE);
-		g.setFont(new Font("Arial", Font.BOLD, 18));
-		g.drawString("Wave: " + wave, 10, 25);
+        // 타이머 이미지 불러오기
+        ImageIcon icon = new ImageIcon("assets/StopWatch.png");
+        timerImage = icon.getImage();
 
-		g.drawImage(timerImage, 410,4,32,32,this);
-		g.drawString(": "+NextTime, 440, 25);
-		
-		if (draggedCell != -1) {
-		    unitManager.drawUnit(g, draggedCell, dragCenter.x, dragCenter.y);
-		}
-	}
+        // 게임 시작 시 첫 번째 웨이브 시작
+        monsterManager.startWave(wave);
 
-	//게임 타이머를 멈추고 몬스터 스폰을 멈추는 함수
-	public void stopGame() {
-	    waveTimer.stop();
-	    moveTimer.stop();
-	    monsterManager.stopSpawning();
-	}
+        // 1초마다 남은 시간 감소
+        waveTimer = new Timer(1000, e -> {
+            if (gameOver) return;
+
+            NextTime--;
+
+            if (NextTime <= 0) {
+                finishWave();
+            }
+
+            repaint();
+        });
+
+        waveTimer.start();
+
+        // 25ms마다 몬스터 이동
+        moveTimer = new Timer(25, e -> {
+            if (gameOver) return;
+
+            monsterManager.moveMonsters();
+            repaint();
+        });
+
+        moveTimer.start();
+    }
+
+    // 웨이브 종료 처리
+    private void finishWave() {
+        // 현재 남아 있는 몬스터 수 확인
+        int remainingMonsters = monsterManager.getMonsterCount();
+
+        // 남은 몬스터 수만큼 라이프 감소
+        lives -= remainingMonsters;
+
+        if (lives < 0) {
+            lives = 0;
+        }
+
+        // 남은 몬스터 제거
+        // 웨이브 종료로 제거되는 몬스터는 돈을 지급하지 않음
+        monsterManager.removeAllMonsters();
+
+        // 라이프가 0이면 게임 종료
+        if (lives <= 0) {
+            gameOver = true;
+            stopGame();
+            repaint();
+            return;
+        }
+
+        // 다음 웨이브 시작
+        wave++;
+        NextTime = 30;
+        monsterManager.startWave(wave);
+    }
+
+    // 다른 클래스에서 돈을 추가할 때 사용하는 함수
+    public void addMoney(int amount) {
+        if (amount > 0 && !gameOver) {
+            money += amount;
+            repaint();
+        }
+    }
+
+    // 현재 돈 반환
+    public int getMoney() {
+        return money;
+    }
+
+    // 현재 라이프 반환
+    public int getLives() {
+        return lives;
+    }
+
+    // 마우스 좌표를 0~15번 칸 번호로 변환
+    // 격자 밖이면 -1 반환
+    private int cellAt(int x, int y) {
+        int dx = x - GRID_X;
+        int dy = y - GRID_Y;
+        int size = GRID_COUNT * CELL_SIZE;
+
+        if (dx < 0 || dy < 0 || dx >= size || dy >= size) {
+            return -1;
+        }
+
+        int row = dy / CELL_SIZE;
+        int col = dx / CELL_SIZE;
+
+        return row * GRID_COUNT + col;
+    }
+
+    // 마우스로 유닛을 드래그하는 기능
+    private void installUnitDrag() {
+        MouseAdapter mouse = new MouseAdapter() {
+            private int offsetX;
+            private int offsetY;
+
+            @Override
+            public void mousePressed(MouseEvent e) {
+                if (gameOver) return;
+                if (!SwingUtilities.isLeftMouseButton(e)) return;
+
+                int cell = cellAt(e.getX(), e.getY());
+
+                if (!unitManager.hasUnit(cell)) return;
+
+                draggedCell = cell;
+
+                dragCenter.setLocation(
+                    GRID_X + (cell % GRID_COUNT) * CELL_SIZE + CELL_SIZE / 2,
+                    GRID_Y + (cell / GRID_COUNT) * CELL_SIZE + CELL_SIZE / 2
+                );
+
+                // 유닛을 잡은 위치와 중심 좌표의 차이 저장
+                offsetX = dragCenter.x - e.getX();
+                offsetY = dragCenter.y - e.getY();
+
+                repaint();
+            }
+
+            @Override
+            public void mouseDragged(MouseEvent e) {
+                if (draggedCell == -1) return;
+
+                // 마우스 위치에 맞춰 유닛 이동
+                dragCenter.setLocation(
+                    e.getX() + offsetX,
+                    e.getY() + offsetY
+                );
+
+                repaint();
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                if (!SwingUtilities.isLeftMouseButton(e)) return;
+                if (draggedCell == -1) return;
+
+                int targetCell = cellAt(e.getX(), e.getY());
+
+                // 도착 칸이 비어 있으면 유닛 이동
+                unitManager.moveUnit(draggedCell, targetCell);
+
+                draggedCell = -1;
+                repaint();
+            }
+        };
+
+        addMouseListener(mouse);
+        addMouseMotionListener(mouse);
+    }
+
+    // 전체 보드 배경 그리기
+    static void drawBoardBackground(Graphics g) {
+        // 몬스터 이동 경로
+        g.setColor(new Color(139, 90, 43));
+        g.fillRect(0, 40, 480, 480);
+
+        // 아군 배치 영역
+        int gridSize = GRID_COUNT * CELL_SIZE;
+
+        g.setColor(new Color(144, 190, 110));
+        g.fillRect(GRID_X, GRID_Y, gridSize, gridSize);
+
+        // 격자 선 그리기
+        g.setColor(new Color(95, 140, 78));
+
+        for (int i = 1; i < GRID_COUNT; i++) {
+            int x = GRID_X + i * CELL_SIZE;
+            int y = GRID_Y + i * CELL_SIZE;
+
+            g.drawLine(x, GRID_Y, x, GRID_Y + gridSize - 1);
+            g.drawLine(GRID_X, y, GRID_X + gridSize - 1, y);
+        }
+    }
+
+    // 화면 그리기
+    @Override
+    protected void paintComponent(Graphics g) {
+        super.paintComponent(g);
+
+        drawBoardBackground(g);
+
+        // 유닛과 몬스터 그리기
+        unitManager.drawUnits(g, GRID_X, GRID_Y, CELL_SIZE, draggedCell);
+        monsterManager.drawMonsters(g);
+
+        // 상단 상태 표시줄
+        g.setColor(new Color(45, 45, 45));
+        g.fillRect(0, 0, BOARD_WIDTH, 40);
+
+        g.setFont(new Font("Arial", Font.BOLD, 16));
+
+        // 웨이브 표시
+        g.setColor(Color.WHITE);
+        g.drawString("Wave: " + wave, 10, 25);
+
+        // 라이프 표시
+        g.setColor(new Color(255, 85, 85));
+        g.drawString("Lives: " + lives, 125, 25);
+
+        // 돈 표시
+        g.setColor(new Color(255, 215, 0));
+        g.drawString("Money: " + money, 245, 25);
+
+        // 시간 표시
+        g.setColor(Color.WHITE);
+        g.drawImage(timerImage, 365, 4, 32, 32, this);
+        g.drawString(": " + NextTime, 405, 25);
+
+        // 드래그 중인 유닛을 마우스 위치에 그리기
+        if (draggedCell != -1) {
+            unitManager.drawUnit(
+                g,
+                draggedCell,
+                dragCenter.x,
+                dragCenter.y
+            );
+        }
+
+        // 게임 오버 화면
+        if (gameOver) {
+            g.setColor(new Color(0, 0, 0, 170));
+            g.fillRect(0, 40, BOARD_WIDTH, 480);
+
+            g.setColor(Color.WHITE);
+            g.setFont(new Font("Arial", Font.BOLD, 36));
+            g.drawString("GAME OVER", 125, 270);
+
+            g.setFont(new Font("Arial", Font.PLAIN, 18));
+            g.drawString("최종 Wave: " + wave, 180, 310);
+        }
+    }
+
+    // 게임 타이머와 몬스터 생성을 중지
+    public void stopGame() {
+        if (waveTimer != null) {
+            waveTimer.stop();
+        }
+
+        if (moveTimer != null) {
+            moveTimer.stop();
+        }
+
+        monsterManager.stopSpawning();
+    }
 }
