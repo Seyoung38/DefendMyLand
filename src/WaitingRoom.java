@@ -1,3 +1,4 @@
+
 import java.util.*;
 import java.awt.*;
 import java.awt.event.*;
@@ -30,14 +31,14 @@ public class WaitingRoom extends JFrame {
 
     private JButton btnReady;
     private JButton btnStart;
-    
+
     private GameScreen gameScreen;
-    
-    //현재 접속한 상대의 이름을 참가 순서대로 보관
+
+    // 현재 접속한 상대의 이름을 참가 순서대로 저장한다.
     private final Set<String> opponentNames = new LinkedHashSet<>();
-    //게임 시작 때 만들어진 패널을 닉네임으로 찾을 때 사용
+
+    // 게임 화면에서 플레이어 패널을 찾을 때 사용한다.
     private final Map<String, PlayerPreview> previews = new LinkedHashMap<>();
-    
 
     public WaitingRoom(
         String name,
@@ -47,11 +48,12 @@ public class WaitingRoom extends JFrame {
         GameServer server,
         GameMain mainFrame
     ) throws IOException {
-    	//현재 서버는 닉네임에서 이 세 문자를 제거한 뒤 참가자 목록에 넣습니다
-    	this.userName = name.replace(",", "")
-                .replace(";", "")
-                .replace("|", "")
-                .trim();
+
+        // 닉네임에서 참가자 목록 구분 문자를 제거한다.
+        this.userName = name.replace(",", "")
+                            .replace(";", "")
+                            .trim();
+
         this.isHost = isHost;
         this.server = server;
         this.mainFrame = mainFrame;
@@ -61,80 +63,48 @@ public class WaitingRoom extends JFrame {
         setLocationRelativeTo(null);
         setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
 
-        // 전체 화면
-        JPanel mainPanel = new JPanel(
-            new BorderLayout(10, 10)
-        );
+        // 전체 화면 구성
+        JPanel mainPanel = new JPanel(new BorderLayout(10, 10));
+        mainPanel.setBorder(new EmptyBorder(15, 15, 15, 15));
 
-        mainPanel.setBorder(
-            new EmptyBorder(15, 15, 15, 15)
-        );
-
-        // ------------------------------
         // 상단 영역
-        // ------------------------------
-
-        JPanel topPanel = new JPanel(
-            new BorderLayout()
-        );
+        JPanel topPanel = new JPanel(new BorderLayout());
 
         JLabel title = new JLabel("GAME WAITING ROOM");
-
-        title.setFont(
-            new Font("맑은 고딕", Font.BOLD, 22)
-        );
+        title.setFont(new Font("맑은 고딕", Font.BOLD, 22));
 
         lblCount = new JLabel("참가 인원: 0 / 4");
 
         topPanel.add(title, BorderLayout.WEST);
         topPanel.add(lblCount, BorderLayout.EAST);
 
-        // ------------------------------
-        // 참가자 목록
-        // ------------------------------
-
-        JPanel leftPanel = new JPanel(
-            new BorderLayout(5, 5)
-        );
+        // 참가자 목록 영역
+        JPanel leftPanel = new JPanel(new BorderLayout(5, 5));
 
         JLabel playerTitle = new JLabel("참가자 목록");
 
         playerModel = new DefaultListModel<>();
-
         playerList = new JList<>(playerModel);
 
-        JScrollPane playerScroll =
-            new JScrollPane(playerList);
-
-        playerScroll.setPreferredSize(
-            new Dimension(190, 300)
-        );
+        JScrollPane playerScroll = new JScrollPane(playerList);
+        playerScroll.setPreferredSize(new Dimension(190, 300));
 
         leftPanel.add(playerTitle, BorderLayout.NORTH);
         leftPanel.add(playerScroll, BorderLayout.CENTER);
 
-        // ------------------------------
-        // 채팅 영역
-        // ------------------------------
-
-        JPanel rightPanel = new JPanel(
-            new BorderLayout(5, 5)
-        );
+        // 대기실 채팅 영역
+        JPanel rightPanel = new JPanel(new BorderLayout(5, 5));
 
         JLabel chatTitle = new JLabel("대기실 채팅");
 
         chatArea = new JTextArea();
         chatArea.setEditable(false);
 
-        JScrollPane chatScroll =
-            new JScrollPane(chatArea);
+        JScrollPane chatScroll = new JScrollPane(chatArea);
 
-        JPanel inputPanel = new JPanel(
-            new BorderLayout(5, 5)
-        );
+        JPanel inputPanel = new JPanel(new BorderLayout(5, 5));
 
         txtChat = new JTextField();
-
         JButton btnSend = new JButton("전송");
 
         inputPanel.add(txtChat, BorderLayout.CENTER);
@@ -144,24 +114,14 @@ public class WaitingRoom extends JFrame {
         rightPanel.add(chatScroll, BorderLayout.CENTER);
         rightPanel.add(inputPanel, BorderLayout.SOUTH);
 
-        // ------------------------------
-        // 중앙 영역
-        // ------------------------------
-
-        JPanel centerPanel = new JPanel(
-            new BorderLayout(10, 10)
-        );
+        // 참가자 목록과 채팅 영역을 중앙에 배치한다.
+        JPanel centerPanel = new JPanel(new BorderLayout(10, 10));
 
         centerPanel.add(leftPanel, BorderLayout.WEST);
         centerPanel.add(rightPanel, BorderLayout.CENTER);
 
-        // ------------------------------
         // 하단 버튼 영역
-        // ------------------------------
-
-        JPanel bottomPanel = new JPanel(
-            new BorderLayout(5, 5)
-        );
+        JPanel bottomPanel = new JPanel(new BorderLayout(5, 5));
 
         JPanel buttonPanel = new JPanel(
             new FlowLayout(FlowLayout.CENTER)
@@ -182,12 +142,12 @@ public class WaitingRoom extends JFrame {
         btnReady.setEnabled(false);
         btnStart.setEnabled(false);
 
-        // 방장은 준비 버튼을 사용하지 않음
+        // 방장은 준비 버튼을 사용하지 않는다.
         if (isHost) {
             btnReady.setVisible(false);
         }
 
-        // 일반 참가자는 시작 버튼을 사용하지 않음
+        // 일반 참가자는 게임 시작 버튼을 사용하지 않는다.
         if (!isHost) {
             btnStart.setVisible(false);
         }
@@ -205,10 +165,6 @@ public class WaitingRoom extends JFrame {
         mainPanel.add(bottomPanel, BorderLayout.SOUTH);
 
         add(mainPanel);
-
-        // ------------------------------
-        // 버튼 이벤트
-        // ------------------------------
 
         // 채팅 전송 버튼
         btnSend.addActionListener(e -> sendChat());
@@ -239,16 +195,13 @@ public class WaitingRoom extends JFrame {
         // 메인 화면 버튼
         btnExit.addActionListener(e -> returnToMain());
 
-        // ------------------------------
         // 서버 접속
-        // ------------------------------
-
         client = new GameClient();
 
         client.connect(
             ip,
             port,
-            name,
+            userName,
             new GameClient.GameListener() {
 
                 @Override
@@ -261,14 +214,21 @@ public class WaitingRoom extends JFrame {
 
                 @Override
                 public void onDisconnected(String message) {
+
                     SwingUtilities.invokeLater(() -> {
+
                         if (isReturning) {
                             return;
                         }
 
                         if (gameScreen != null) {
                             returnToMain();
-                            JOptionPane.showMessageDialog(mainFrame, message);
+
+                            JOptionPane.showMessageDialog(
+                                mainFrame,
+                                message
+                            );
+
                             return;
                         }
 
@@ -280,10 +240,7 @@ public class WaitingRoom extends JFrame {
             }
         );
 
-        // ------------------------------
         // 창 닫기 이벤트
-        // ------------------------------
-
         addWindowListener(new WindowAdapter() {
 
             @Override
@@ -293,262 +250,264 @@ public class WaitingRoom extends JFrame {
         });
     }
 
-    // ==================================================
-    // 채팅 전송
-    // ==================================================
+    // 대기실 채팅 전송
+    
+private void sendChat() {
 
-    private void sendChat() {
+    String message = txtChat.getText().trim();
 
-        String message = txtChat.getText().trim();
-
-        if (message.isEmpty()) {
-            return;
-        }
-
-        // 도움말 명령어
-        if (message.equals("/help")) {
-
-            chatArea.append(
-                "[SYSTEM] 명령어 목록\n"
-                + "/help : 명령어 확인\n"
-                + "/w 닉네임 메시지 : 귓속말\n"
-                + "/kick 닉네임 : 참가자 강퇴 (방장 전용)\n"
-            );
-        }
-
-        // 귓속말 명령어
-        else if (message.startsWith("/w ")) {
-
-            String[] data = message.split(" ", 3);
-
-            if (data.length < 3) {
-
-                chatArea.append(
-                    "[SYSTEM] 사용법: /w 닉네임 메시지\n"
-                );
-
-            } else {
-
-                client.sendWhisper(data[1], data[2]);
-            }
-        }
-
-        // 강퇴 명령어
-        else if (message.startsWith("/kick ")) {
-
-            if (!isHost) {
-
-                chatArea.append(
-                    "[SYSTEM] 방장만 사용할 수 있습니다.\n"
-                );
-
-            } else {
-
-                String[] data = message.split(" ", 2);
-
-                if (data.length < 2 ||
-                    data[1].trim().isEmpty()) {
-
-                    chatArea.append(
-                        "[SYSTEM] 사용법: /kick 닉네임\n"
-                    );
-
-                } else {
-
-                    client.kickPlayer(data[1].trim());
-                }
-            }
-        }
-
-        // 일반 채팅
-        else {
-
-            client.sendChat(message);
-        }
-
-        txtChat.setText("");
-
-        chatArea.setCaretPosition(
-            chatArea.getDocument().getLength()
-        );
+    if (message.isEmpty()) {
+        return;
     }
 
-    // ==================================================
-    // 서버 메시지 수신
-    // ==================================================
+    // 도움말
+    if (message.equals("/help")) {
 
+        appendChat("[SYSTEM] 명령어 목록");
+        appendChat("/help : 명령어 확인");
+        appendChat("/w 닉네임 메시지 : 귓속말");
+
+        // 게임 시작 전 대기실에서만 강퇴 명령어 안내
+        if (gameScreen == null) {
+            appendChat("/kick 닉네임 : 참가자 강퇴 (방장 전용)");
+        }
+    }
+
+    // 귓속말
+    else if (message.startsWith("/w ") ||
+             message.startsWith("/whisper ")) {
+
+        String[] data = message.split("\\s+", 3);
+
+        if (data.length < 3) {
+
+            appendChat("[SYSTEM] 사용법: /w 닉네임 메시지");
+
+        } else {
+
+            client.sendWhisper(data[1], data[2]);
+        }
+    }
+
+    // 강퇴
+    else if (message.equals("/kick") ||
+             message.startsWith("/kick ")) {
+
+        // 게임이 시작된 이후에는 강퇴할 수 없다.
+        if (gameScreen != null) {
+
+            appendChat("[SYSTEM] 게임 중에는 강퇴할 수 없습니다.");
+
+        } else if (!isHost) {
+
+            appendChat("[SYSTEM] 방장만 사용할 수 있습니다.");
+
+        } else {
+
+            String[] data = message.split("\\s+", 2);
+
+            if (data.length < 2 ||
+                data[1].trim().isEmpty()) {
+
+                appendChat("[SYSTEM] 사용법: /kick 닉네임");
+
+            } else {
+
+                client.kickPlayer(data[1].trim());
+            }
+        }
+    }
+
+    // 일반 채팅
+    else {
+
+        client.sendChat(message);
+    }
+
+    txtChat.setText("");
+    txtChat.requestFocusInWindow();
+}
+
+
+    // 서버에서 받은 메시지를 명령어에 따라 처리한다.
     private void receiveMessage(String message) {
 
-        // 방장 접속
-        if (message.equals("WELCOME|HOST")) {
+        String[] data = message.split("\\s+", 2);
 
-            lblStatus.setText("방장으로 접속했습니다.");
+        String command = data[0];
 
-            // 방장은 준비 버튼을 사용하지 않음
-            btnReady.setVisible(false);
-        }
+        String content = data.length > 1 ? data[1] : "";
 
-        // 참가자 접속
-        else if (message.equals("WELCOME|PLAYER")) {
+        switch (command) {
 
-            lblStatus.setText("참가자로 접속했습니다.");
+            // 방장으로 접속
+            case "/welcome":
 
-            btnReady.setVisible(true);
-            btnReady.setEnabled(true);
-        }
+                if (content.equals("HOST")) {
 
-        // 방 인원 초과
-        else if (message.equals("FULL")) {
+                    lblStatus.setText("방장으로 접속했습니다.");
+                    btnReady.setVisible(false);
 
-            JOptionPane.showMessageDialog(
-                this,
-                "방 인원이 가득 찼거나 게임이 시작되었습니다."
-            );
+                } else if (content.equals("PLAYER")) {
 
-            returnToMain();
-        }
+                    lblStatus.setText("참가자로 접속했습니다.");
+                    btnReady.setVisible(true);
+                    btnReady.setEnabled(true);
+                }
+                break;
 
-        // 중복 닉네임
-        else if (message.equals("REJECT|DUPLICATE")) {
+            // 방 인원 초과
+            case "/full":
 
-            JOptionPane.showMessageDialog(
-                this,
-                "이미 사용 중인 닉네임입니다."
-            );
-
-            returnToMain();
-        }
-
-        // 잘못된 닉네임
-        else if (message.equals("REJECT|INVALID")) {
-
-            JOptionPane.showMessageDialog(
-                this,
-                "사용할 수 없는 닉네임입니다."
-            );
-
-            returnToMain();
-        }
-
-        // 참가자 목록
-     // 참가자 목록
-        else if (message.startsWith("STATE|")) {
-            updatePlayerList(message.substring(6));
-        }
-
-        // 일반 채팅
-        else if (message.startsWith("CHAT|")) {
-
-            String[] data = message.split("\\|", 3);
-
-            if (data.length == 3) {
-
-                chatArea.append(
-                    "[" + data[1] + "] " + data[2] + "\n"
+                JOptionPane.showMessageDialog(
+                    this,
+                    "방 인원이 가득 찼거나 게임이 시작되었습니다."
                 );
 
-                chatArea.setCaretPosition(
-                    chatArea.getDocument().getLength()
+                returnToMain();
+                break;
+
+            // 입장 거부
+            case "/reject":
+
+                if (content.equals("DUPLICATE")) {
+
+                    JOptionPane.showMessageDialog(
+                        this,
+                        "이미 사용 중인 닉네임입니다."
+                    );
+
+                } else if (content.equals("INVALID")) {
+
+                    JOptionPane.showMessageDialog(
+                        this,
+                        "사용할 수 없는 닉네임입니다."
+                    );
+                }
+
+                returnToMain();
+                break;
+
+            // 참가자 목록
+            case "/players":
+
+                updatePlayerList(content);
+                break;
+
+            // 일반 채팅
+            case "/chat":
+
+                String[] chatData = content.split("\\s+", 2);
+
+                if (chatData.length == 2) {
+                    appendChat(
+                        "[" + chatData[0] + "] " + chatData[1]
+                    );
+                }
+                break;
+
+            // 귓속말 수신
+            case "/whisper":
+
+                String[] whisperData = content.split("\\s+", 2);
+
+                if (whisperData.length == 2) {
+                    appendChat(
+                        "[귓속말] " + whisperData[0] +
+                        " : " + whisperData[1]
+                    );
+                }
+                break;
+
+            // 귓속말 전송 확인
+            case "/whisper_sent":
+
+                String[] sentData = content.split("\\s+", 2);
+
+                if (sentData.length == 2) {
+                    appendChat(
+                        "[귓속말 보냄] " + sentData[0] +
+                        " : " + sentData[1]
+                    );
+                }
+                break;
+
+            // 강퇴
+            case "/kicked":
+
+                JOptionPane.showMessageDialog(
+                    this,
+                    content.isEmpty()
+                        ? "방에서 강퇴되었습니다."
+                        : content
                 );
-            }
-        }
 
-        // 귓속말
-        else if (message.startsWith("WHISPER|")) {
+                returnToMain();
+                break;
 
-            String[] data = message.split("\\|", 3);
+            // 방장이 나갔을 때
+            case "/host_left":
 
-            if (data.length == 3) {
-
-                chatArea.append(
-                    "[귓속말] " + data[1] + " : "
-                    + data[2] + "\n"
+                JOptionPane.showMessageDialog(
+                    this,
+                    "방장이 방을 나갔습니다."
                 );
-            }
-        }
-        
-        // 내가 보낸 귓속말을 서버가 확인해 준 경우
-        else if (message.startsWith("WHISPER_SENT|")) {
-            String[] data = message.split("\\|", 3);
 
-            if (data.length == 3) {
-                appendChat("[귓속말 보냄] " + data[1] + " : " + data[2]);
-            }
-        }
+                returnToMain();
+                break;
 
-        // 강퇴당했을 때
-        else if (message.startsWith("KICKED")) {
-
-            JOptionPane.showMessageDialog(
-                this,
-                "방에서 강퇴되었습니다."
-            );
-
-            returnToMain();
-        }
-
-        // 방장이 나갔을 때
-        else if (message.equals("HOST_LEFT")) {
-
-            JOptionPane.showMessageDialog(
-                this,
-                "방장이 방을 나갔습니다."
-            );
-
-            returnToMain();
-        }
-
-        // 카운트다운
-        else if (message.startsWith("COUNTDOWN|")) {
-
-            String[] data = message.split("\\|");
-
-            if (data.length == 2) {
+            // 카운트다운
+            case "/countdown":
 
                 lblCountdown.setText(
-                    data[1] + "초 후 게임 시작!"
+                    content + "초 후 게임 시작!"
                 );
-            }
-        }
+                break;
 
-        // 게임 시작
-        else if (message.equals("START")) {
-            if (isReturning || gameScreen != null) {
-                return;
-            }
+            // 카운트다운 취소
+            case "/countdown_cancel":
 
-            showGameScreen();
+                lblCountdown.setText(" ");
+                appendChat("[SYSTEM] " + content);
+                break;
+
+            // 게임 시작
+            case "/start":
+
+                if (isReturning || gameScreen != null) {
+                    return;
+                }
+
+                showGameScreen();
+                break;
+
+            // 다른 참가자의 게임 상태
+            case "/state":
+
+                // 게임 상태 처리는 게임 로직에서 연결한다.
+                break;
         }
     }
 
-    // ==================================================
-    // 참가자 목록 갱신
-    // ==================================================
-
+    // 참가자 목록을 갱신한다.
     private void updatePlayerList(String data) {
 
         playerModel.clear();
-        
         opponentNames.clear();
 
         String[] players = data.split(";");
 
-        // 현재 방의 전체 인원
         int count = 0;
-
-        // 일반 참가자들의 준비 상태
         boolean allReady = true;
-
-        // 내 준비 상태
         boolean myReady = false;
 
-        for (int i = 0; i < players.length; i++) {
+        for (String player : players) {
 
-            if (players[i].isEmpty()) {
+            if (player.isEmpty()) {
                 continue;
             }
 
-            String[] info = players[i].split(",");
+            String[] info = player.split(",");
 
             if (info.length < 3) {
                 continue;
@@ -556,125 +515,95 @@ public class WaitingRoom extends JFrame {
 
             String name = info[0];
 
-            boolean host =
-                Boolean.parseBoolean(info[1]);
-
-            boolean ready =
-                Boolean.parseBoolean(info[2]);
+            boolean host = Boolean.parseBoolean(info[1]);
+            boolean ready = Boolean.parseBoolean(info[2]);
 
             String playerInfo = name;
 
-            // 방장 표시
             if (host) {
 
                 playerInfo += " (방장)";
 
-                // 방장은 준비 상태를 검사하지 않음
-            }
-
-            // 일반 참가자
-            else {
+            } else {
 
                 if (ready) {
-
                     playerInfo += " [준비 완료]";
-
                 } else {
-
                     playerInfo += " [대기 중]";
-
-                    // 일반 참가자가 준비하지 않았다면
-                    // 전체 준비 완료 상태가 아님
                     allReady = false;
                 }
             }
 
-            // 현재 접속한 사용자의 준비 상태 확인
+            // 내 준비 상태를 확인한다.
             if (name.equals(userName)) {
+
                 myReady = ready;
+
             } else {
-            	//플레이어 이름 저장
+
+                // 다른 참가자의 이름을 저장한다.
                 opponentNames.add(name);
             }
-            playerModel.addElement(playerInfo);
 
-            // 방장도 전체 인원수에는 포함
+            playerModel.addElement(playerInfo);
             count++;
         }
-        
-        for(Map.Entry<String, PlayerPreview> entry : previews.entrySet()) {
-        	if(!opponentNames.contains(entry.getKey())) {
-        		entry.getValue().markLeft();
-        	}
+
+        // 나간 참가자의 게임 화면 패널을 갱신한다.
+        for (Map.Entry<String, PlayerPreview> entry :
+             previews.entrySet()) {
+
+            if (!opponentNames.contains(entry.getKey())) {
+                entry.getValue().markLeft();
+            }
         }
 
-        // 인원 표시
-        lblCount.setText(
-            "참가 인원: " + count + " / 4"
-        );
+        lblCount.setText("참가 인원: " + count + " / 4");
 
-        // 내 준비 상태 갱신
         isReady = myReady;
 
         if (!isHost) {
-
             btnReady.setText(
                 isReady ? "준비 취소" : "준비하기"
             );
         }
 
-        // ==========================================
-        // 게임 시작 조건
-        // ==========================================
-
-        // 최소 2명: 방장 1명 + 참가자 1명
-        // 준비 완료 조건: 일반 참가자만 검사
+        // 방장은 최소 2명이고 모든 일반 참가자가 준비해야 시작할 수 있다.
         boolean canStart = count >= 2 && allReady;
 
-        // 방장에게만 시작 버튼 표시 및 활성화
-        btnStart.setEnabled(
-            isHost && canStart
-        );
+        btnStart.setEnabled(isHost && canStart);
     }
 
-    // ==================================================
-    // 메인 화면으로 돌아가기
-    // ==================================================
-
+    // 메인 화면으로 돌아간다.
     private void returnToMain() {
 
-        // 중복 실행 방지
         if (isReturning) {
             return;
         }
 
         isReturning = true;
-        
+
         if (gameScreen != null) {
             gameScreen.stopGame();
         }
 
-        // 서버 연결 종료
         if (client != null) {
             client.close();
         }
 
-        // 방장이 나가면 서버 종료
         if (isHost && server != null) {
             server.stopServer();
         }
 
-        // 대기실 닫기
         dispose();
-
-        // 메인 화면 표시
         mainFrame.setVisible(true);
     }
-    
-    // [추가] 게임 중 사용할 채팅 패널을 새로 만든다.
-    // 대기실 채팅창을 재사용하지 않으므로 대기실 채팅 내역은 넘어오지 않는다.
+
+    // 게임 화면에서 사용할 채팅 패널을 생성한다.
     private JPanel createChatPanel() {
+
         JPanel panel = new JPanel(new BorderLayout(5, 5));
+
         panel.setBorder(
             BorderFactory.createTitledBorder("게임 채팅")
         );
@@ -690,133 +619,90 @@ public class WaitingRoom extends JFrame {
         JButton btnSend = new JButton("전송");
 
         JPanel inputPanel = new JPanel(new BorderLayout(5, 5));
+
         inputPanel.add(txtChat, BorderLayout.CENTER);
         inputPanel.add(btnSend, BorderLayout.EAST);
 
-        // 전송 버튼과 Enter 키 모두 같은 전송 함수를 사용한다.
-        btnSend.addActionListener(e -> sendGameChat());
-        txtChat.addActionListener(e -> sendGameChat());
+        btnSend.addActionListener(e -> sendChat());
+        txtChat.addActionListener(e -> sendChat());
 
         panel.add(scrollPane, BorderLayout.CENTER);
         panel.add(inputPanel, BorderLayout.SOUTH);
 
         return panel;
     }
-    // 채팅 입력창의 명령어를 확인하고 서버로 전송한다.
-    // 채팅 입력창의 명령어를 확인하고 서버로 전송한다.
-       private void sendGameChat() {
 
-           // 서버에 연결되어 있는지 확인
-           if (client == null) {
-               appendChat("[SYSTEM] 네트워크에 연결되어 있지 않습니다.");
-               txtChat.setText("");
-               return;
-           }
+    // 채팅창에 메시지를 표시한다.
+    private void appendChat(String message) {
 
-           String message = txtChat.getText().trim();
+        if (chatArea == null) {
+            return;
+        }
 
-           // 입력 내용이 없으면 종료
-           if (message.isEmpty()) {
-               return;
-           }
+        chatArea.append(message + "\n");
 
-           // 입력한 메시지를 공백 기준으로 분리
-           String[] data = message.split("\\s+", 2);
+        chatArea.setCaretPosition(
+            chatArea.getDocument().getLength()
+        );
+    }
 
-           // 첫 번째 문자열을 명령어로 저장
-           String command = data[0];
-
-           // 명령어 뒤에 있는 나머지 내용을 저장
-           String content = data.length > 1 ? data[1] : "";
-
-           // 명령어에 따라 처리
-           switch (command) {
-
-               // 도움말
-               case "/help":
-                   appendChat("[SYSTEM] 명령어 목록");
-                   appendChat("/help : 명령어 확인");
-                   appendChat("/w 닉네임 메시지 : 귓속말");
-                   break;
-
-               // 귓속말
-               case "/w":
-
-                   // 닉네임과 메시지가 모두 입력되었는지 확인
-                   String[] whisperData = content.split("\\s+", 2);
-
-                   if (whisperData.length < 2 ||
-                       whisperData[1].trim().isEmpty()) {
-
-                       appendChat("[SYSTEM] 사용법: /w 닉네임 메시지");
-
-                   } else {
-                       // 서버로 귓속말 전송
-                       client.sendWhisper(
-                           whisperData[0],
-                           whisperData[1]
-                       );
-                   }
-                   break;
-
-               // 등록되지 않은 명령어
-               default:
-
-                   // /로 시작하는 입력은 명령어로 판단
-                   if (command.startsWith("/")) {
-                       appendChat("[SYSTEM] 알 수 없는 명령어입니다. /help를 입력하세요.");
-                   }
-
-                   // 일반 채팅
-                   else {
-                       client.sendChat(message);
-                   }
-                   break;
-           }
-
-           // 입력창 초기화
-           txtChat.setText("");
-
-           // 입력창에 다시 포커스
-           txtChat.requestFocusInWindow();
-       }
-    
-       // 채팅창에 메시지를 표시하고 스크롤을 가장 아래로 이동한다.
-       private void appendChat(String message) {
-           if (chatArea == null) {
-               return;
-           }
-
-           chatArea.append(message + "\n");
-           chatArea.setCaretPosition(chatArea.getDocument().getLength());
-       }
-    
+    // 게임 화면으로 전환한다.
     private void showGameScreen() {
-        JPanel matchPanel = new JPanel(new BorderLayout(12, 0));
-        
-        //채팅 화면 추가 
-        JPanel gameChatPanel = createChatPanel();
-        gameChatPanel.setPreferredSize(new Dimension(260, GameScreen.BOARD_HEIGHT));
-        matchPanel.add(gameChatPanel, BorderLayout.WEST);
 
+        JPanel matchPanel = new JPanel(
+            new BorderLayout(12, 0)
+        );
+
+        // 왼쪽에 게임 채팅창을 배치한다.
+        JPanel gameChatPanel = createChatPanel();
+
+        gameChatPanel.setPreferredSize(
+            new Dimension(260, GameScreen.BOARD_HEIGHT)
+        );
+
+        matchPanel.add(
+            gameChatPanel,
+            BorderLayout.WEST
+        );
+
+        // 중앙에 게임 보드를 배치한다.
         gameScreen = new GameScreen();
-        matchPanel.add(gameScreen, BorderLayout.CENTER);
-        //이 부분까지
-        
-        JPanel previewColumn = new JPanel(new GridLayout(0, 1, 0, 8));
-        previewColumn.setPreferredSize(new Dimension(220, GameScreen.BOARD_HEIGHT));
+
+        matchPanel.add(
+            gameScreen,
+            BorderLayout.CENTER
+        );
+
+        // 오른쪽에 다른 참가자의 화면을 배치한다.
+        JPanel previewColumn = new JPanel(
+            new GridLayout(0, 1, 0, 8)
+        );
+
+        previewColumn.setPreferredSize(
+            new Dimension(220, GameScreen.BOARD_HEIGHT)
+        );
 
         for (String name : opponentNames) {
+
             PlayerPreview preview = new PlayerPreview(name);
+
             previews.put(name, preview);
+
             previewColumn.add(preview);
         }
 
-        matchPanel.add(previewColumn, BorderLayout.EAST);
+        matchPanel.add(
+            previewColumn,
+            BorderLayout.EAST
+        );
 
         setTitle("Defend My Land - " + userName);
+
         setContentPane(matchPanel);
+
+        // 변경된 화면 크기에 맞춰 창 크기를 조절한다.
         pack();
+
         setLocationRelativeTo(null);
     }
 }
