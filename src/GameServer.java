@@ -2,6 +2,9 @@
 import java.io.*;
 import java.net.*;
 import java.util.Vector;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Random;
 
 public class GameServer {
 
@@ -11,8 +14,29 @@ public class GameServer {
     private int port;
     private volatile boolean running = true;
     private boolean gameStarted = false;
+    private boolean gameHasStarted = false; // [추가] 게임이 한 번이라도 시작되었는지 확인
     private boolean countdownRunning = false;
     private int countdownNumber = 0;
+
+    private static final int REST_TIME = 10; // 휴식 시간 설정
+    private final Random random = new Random(); // 공격 대상 무작위 선택
+    private volatile String currentPhase = "WAITING"; // 현재 게임 진행 단계
+    private final Vector<RankEntry> rankings = new Vector<>();// 최종 순위 기록
+
+    // 전체 참가자 수와 현재 생존자 수
+    private int totalPlayers = 0;
+    private int alivePlayers = 0;
+
+    // 순위 기록용 클래스
+    class RankEntry {
+        String name;
+        int rank;
+
+        RankEntry(String name, int rank) {
+            this.name = name;
+            this.rank = rank;
+        }
+    }
 
     public GameServer(int port) {
         this.port = port;
@@ -55,7 +79,7 @@ public class GameServer {
                     synchronized (clients) {
 
                         if (clients.size() >= 4 ||
-                            countdownRunning || gameStarted) {
+                        countdownRunning || gameStarted || gameHasStarted) {
 
                             rejected = true;
                             rejectMessage = "/full";
@@ -194,6 +218,7 @@ public class GameServer {
             if (!requester.isHost ||
                 countdownRunning ||
                 gameStarted ||
+                gameHasStarted ||
                 !canStart()) {
 
                 requester.sendMessage(
@@ -249,7 +274,20 @@ public class GameServer {
 
                         countdownRunning = false;
                         gameStarted = true;
+                        
+                        // 최초 게임 인원 및 생존자 수 저장
+                        gameHasStarted = true;
+                        totalPlayers = clients.size();
+                        alivePlayers = totalPlayers;
+                        rankings.clear();
 
+                        for (ClientHandler client : clients) {
+                            client.gameOver = false;
+                            client.waveCleared = false;
+                            client.rank = 0;
+                        }
+
+                        currentPhase = "BATTLE";
                         broadcast("/start");
 
                     } else if (countdownRunning &&
@@ -361,8 +399,12 @@ public class GameServer {
     public void stopServer() {
 
         running = false;
+        gameStarted = false;
         countdownRunning = false;
         countdownNumber++;
+
+        //게임 종료 상태 변경
+        currentPhase = "ENDED";
 
         try {
 
@@ -387,6 +429,279 @@ public class GameServer {
         }
     }
 
+    // 게임 오버 또는 연결 종료 플레이어의 순위를 확정한다.
+    private void registerElimination(ClientHandler player) {
+
+        synchronized (clients) {
+
+            if (!gameHasStarted ||
+                player.gameOver ||
+                currentPhase.equals("ENDED")) {
+                return;
+            }
+
+            player.gameOver = true;
+            alivePlayers--;
+
+            if (alivePlayers < 0) {
+                alivePlayers = 0;
+            }
+
+            // 먼저 탈락한 플레이어일수록 낮은 순위
+            player.rank = alivePlayers + 1;
+
+            rankings.add(new RankEntry(player.name, player.rank));
+
+            // 전체 참가자에게 탈락 순위 전달
+            broadcast(
+                "/rank_update " + player.name + " " + player.rank
+            );
+
+            System.out.println(
+                player.name + " 탈락 / " + player.rank + "위"
+            );
+
+            // 생존자가 없으면 최종 순위 발표
+            if (alivePlayers == 0) {
+                finishRanking();
+            }
+        }
+    }
+
+    // 최종 순위를 전체 참가자에게 전송
+    private void finishRanking() {
+
+        synchronized (clients) {
+
+            if (currentPhase.equals("ENDED")) {
+                return;
+            }
+
+            Collections.sort(
+                rankings,
+                Comparator.comparingInt(entry -> entry.rank)
+            );
+
+            StringBuilder message =
+                new StringBuilder("/rank_result ");
+
+            for (int i = 0; i < rankings.size(); i++) {
+
+                RankEntry entry = rankings.get(i);
+
+                message.append(entry.rank)
+                    .append(",")
+                    .append(entry.name);
+
+                if (i < rankings.size() - 1) {
+                    message.append(";");
+                }
+            }
+
+            gameStarted = false;
+            currentPhase = "ENDED";
+
+            broadcast(message.toString());
+
+            System.out.println("최종 순위 발표");
+            System.out.println(message);
+        }
+    }
+
+    // 게임 오버 요청 처리
+    private void gameOver(ClientHandler requester) {
+
+        synchronized (clients) {
+
+            if (!gameStarted ||
+                (!currentPhase.equals("BATTLE") &&
+                 !currentPhase.equals("REST"))) {
+                return;
+            }
+
+            registerElimination(requester);
+
+            if (gameStarted && currentPhase.equals("BATTLE")) {
+                checkAllPlayersCleared();
+            }
+        }
+    }
+
+    // 게임 오버 화면에서 나가기
+    private void leaveGame(ClientHandler requester) {
+
+        synchronized (clients) {
+
+            if (!requester.gameOver) {
+                requester.sendMessage(
+                    "/chat SYSTEM 게임 오버 후 나갈 수 있습니다."
+                );
+                return;
+            }
+            requester.sendMessage("/rank_waiting");
+        }
+    }
+
+    // [추가] 공격 요청을 처리한다.
+    private void attackPlayer(ClientHandler attacker) {
+
+        synchronized (clients) {
+
+            if (!gameStarted ||
+                !currentPhase.equals("REST") ||
+                attacker.gameOver) {
+
+                attacker.sendMessage(
+                    "/chat SYSTEM 공격은 휴식 시간에만 가능합니다."
+                );
+                return;
+            }
+
+            Vector<ClientHandler> targets = new Vector<>();
+
+            for (ClientHandler client : clients) {
+
+                if (client != attacker && !client.gameOver) {
+                    targets.add(client);
+                }
+            }
+
+            if (targets.isEmpty()) {
+                return;
+            }
+
+            // 무작위 공격 대상 선택
+            ClientHandler target = targets.get(random.nextInt(targets.size()));
+
+            // 추가 몬스터 2~3마리
+            int extraMonsters = random.nextInt(2) + 2;
+
+            // 대상에게 추가 몬스터 전달
+            target.sendMessage("/summon " + extraMonsters);
+
+            attacker.sendMessage(
+                "/chat SYSTEM " + target.name +
+                "님에게 몬스터 " + extraMonsters +
+                "마리를 보냈습니다."
+            );
+        }
+    }
+
+    // [수정] 10초 휴식 시간 시작
+    private void startRest() {
+
+        synchronized (clients) {
+
+            if (!gameStarted ||
+                !currentPhase.equals("BATTLE")) {
+                return;
+            }
+
+            // 생존자가 없으면 순위 발표
+            if (alivePlayers <= 0) {
+                finishRanking();
+                return;
+            }
+
+            currentPhase = "REST";
+            broadcast("/rest");
+        }
+
+        Thread restThread = new Thread(() -> {
+
+            try {
+                Thread.sleep(REST_TIME * 1000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+
+            synchronized (clients) {
+
+                if (!running ||
+                    !gameStarted ||
+                    !currentPhase.equals("REST")) {
+                    return;
+                }
+
+                // 한 명만 살아 있어도 계속 진행
+                if (alivePlayers <= 0) {
+                    finishRanking();
+                    return;
+                }
+
+                // 생존한 플레이어의 웨이브 종료 상태만 초기화
+                for (ClientHandler client : clients) {
+
+                    if (!client.gameOver) {
+                        client.waveCleared = false;
+                    }
+                }
+
+                currentPhase = "BATTLE";
+                broadcast("/next_wave");
+            }
+        });
+        restThread.start();
+    }
+
+    // 추가 : 모든 플레이어의 웨이브 종료 여부를 확인한다.
+    private void checkAllPlayersCleared() {
+
+        synchronized (clients) {
+
+            if (!gameStarted ||
+                !currentPhase.equals("BATTLE")) {
+                return;
+            }
+
+            boolean hasAlivePlayer = false;
+
+            for (ClientHandler client : clients) {
+
+                // 탈락한 플레이어는 웨이브 확인에서 제외
+                if (client.gameOver) {
+                    continue;
+                }
+
+                hasAlivePlayer = true;
+
+                // 아직 웨이브를 종료하지 않은 플레이어가 있다면 대기
+                if (!client.waveCleared) {
+                    return;
+                }
+            }
+
+            // 생존자가 없으면 최종 순위 발표
+            if (!hasAlivePlayer || alivePlayers <= 0) {
+                finishRanking();
+                return;
+            }
+
+            // 모든 생존자가 웨이브를 종료했으면 휴식 시간 시작
+            startRest();
+        }
+    }
+
+    // 추가 : 플레이어의 웨이브 종료 요청을 처리한다.
+    private void clearWave(ClientHandler requester) {
+        synchronized (clients) {
+            if (!gameStarted ||
+                !currentPhase.equals("BATTLE") ||
+                requester.gameOver) {
+                return;
+            }
+
+            if (requester.waveCleared) {
+                return;
+            }
+
+            requester.waveCleared = true;
+            requester.sendMessage("/waiting");
+            checkAllPlayersCleared();
+        }
+    }
+
     // 참가자 한 명의 통신을 담당한다.
     class ClientHandler extends Thread {
 
@@ -397,6 +712,9 @@ public class GameServer {
         private String name;
         private boolean isHost;
         private boolean isReady = false;
+        private boolean waveCleared = false; // 이번 웨이브 종료 여부
+        private boolean gameOver = false; // 게임 오버 여부
+        private int rank = 0; // 확정된 순위
 
         public ClientHandler(
             Socket socket,
@@ -497,6 +815,23 @@ public class GameServer {
                                 );
                             }
                             break;
+                        // 웨이브 종료 통보
+                        case "/wave_clear":
+                            clearWave(this);
+                            break;
+                        // 공격 요청
+                        case "/attack":
+                            attackPlayer(this);
+                            break;
+                        // 게임 오버 통보
+                        case "/gameOver":
+                            gameOver(this);
+                            break;
+
+                        // 게임 오버 화면에서 나가기
+                        case "/leaveGame":
+                            leaveGame(this);
+                            break;
                     }
                 }
 
@@ -518,11 +853,24 @@ public class GameServer {
                             "/countdown_cancel 참가자가 나가서 게임 시작이 취소되었습니다."
                         );
                     }
+
+                    // 게임 시작 이후 연결이 끊기면 탈락 처리
+                    if (gameStarted &&
+                        !currentPhase.equals("ENDED")) {
+
+                        registerElimination(this);
+
+                    // 남은 생존 플레이어의 웨이브 상태 확인
+                    if (gameStarted &&
+                        currentPhase.equals("BATTLE")) {
+                        checkAllPlayersCleared();
+                    }
                 }
+            }
 
                 closeConnection();
 
-                if (isHost) {
+                if (isHost && !gameHasStarted) {
 
                     stopServer();
 
@@ -533,6 +881,15 @@ public class GameServer {
                     broadcast(
                         "/chat SYSTEM " + name + "님이 퇴장했습니다."
                     );
+                }
+
+                // 추가 : 게임 종료 후 마지막 플레이어까지 나가면 서버 종료
+                if (gameHasStarted && currentPhase.equals("ENDED")) {
+                    synchronized (clients) {
+                        if (clients.isEmpty()) {
+                            stopServer();
+                        }
+                    }
                 }
             }
         }
