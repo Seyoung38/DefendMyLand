@@ -882,6 +882,15 @@ public class GameServer {
                         "/chat SYSTEM " + name + "님이 퇴장했습니다."
                     );
                 }
+
+                // 추가 : 게임 종료 후 마지막 플레이어까지 나가면 서버 종료
+                if (gameHasStarted && currentPhase.equals("ENDED")) {
+                    synchronized (clients) {
+                        if (clients.isEmpty()) {
+                            stopServer();
+                        }
+                    }
+                }
             }
         }
 
