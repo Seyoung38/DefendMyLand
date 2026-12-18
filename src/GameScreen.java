@@ -46,8 +46,40 @@ class GameScreen extends JPanel {
 
     // 몬스터 이동 타이머
     private final Timer moveTimer;
+    // 현재 휴식 시간인지 확인
+    private boolean isResting = false;
 
+    // 다른 플레이어를 기다리는 상태인지 확인
+    private boolean isWaiting = false;
+
+    // 현재 웨이브가 종료되었는지 확인
+    private boolean waveCleared = false;
+
+    // 서버 통신 객체
+    private GameClient client;
+
+    // 다음 웨이브에 추가될 몬스터 수
+    private int plusMonsters = 0;
+
+    // 최종 순위 대기 상태인지 확인
+    private boolean rankWaiting = false;
+
+    // 결과 기다리기 버튼
+    private JButton btnRankWaiting;
+
+    // 공격 비용
+    private static final int AttackCsost = 10;
+
+    // 공격 버튼
+    private JButton btnAttack;
+
+    // [수정] 기본 생성자
     public GameScreen() {
+        this(null);
+    }
+
+    public GameScreen(GameClient client) {
+        this.client = client;
         setPreferredSize(new Dimension(BOARD_WIDTH, BOARD_HEIGHT));
         setLayout(null);
 
@@ -56,14 +88,8 @@ class GameScreen extends JPanel {
         int buttonHeight = 36;
 
         JButton summonButton = new JButton("유닛 소환 (5)");
-
-        summonButton.setBounds(
-            (BOARD_WIDTH - buttonWidth) / 2,
-            520 + (BOARD_HEIGHT - 520 - buttonHeight) / 2,
-            buttonWidth,
-            buttonHeight
-        );
-
+        summonButton.setBounds(65, 542, buttonWidth, buttonHeight);
+        
         // 돈이 충분하고 빈칸이 있을 때 유닛 소환
         summonButton.addActionListener(e -> {
             if (gameOver) return;
@@ -86,7 +112,64 @@ class GameScreen extends JPanel {
         });
 
         add(summonButton);
+            // 게임 오버 후 결과 기다리기 버튼
+            btnRankWaiting = new JButton("결과 기다리기");
 
+            btnRankWaiting.setBounds(160, 350, 160, 40);
+            btnRankWaiting.setVisible(false);
+
+            btnRankWaiting.addActionListener(e -> {
+
+            if (!gameOver || rankWaiting) {
+                return;
+            }
+
+            rankWaiting = true;
+
+            // [추가] 서버에 게임 결과 대기 요청
+            if (client != null) {
+                client.sendLeaveGame();
+            }
+
+            btnRankWaiting.setEnabled(false);
+
+            repaint();
+        });
+
+        // 공격 버튼 생성
+        btnAttack = new JButton("공격 (10)");
+        btnAttack.setBounds(285, 542, buttonWidth, buttonHeight);
+
+        // 휴식 시간 전에는 공격할 수 없도록 비활성화
+        btnAttack.setEnabled(false);
+
+        btnAttack.addActionListener(e -> {
+
+            if (gameOver || !isResting) {
+                return;
+            }
+
+            if (money < AttackCsost) {
+                JOptionPane.showMessageDialog(this, "돈이 부족합니다.");
+                return;
+            }
+
+            if (client == null) {
+                return;
+            }
+
+            // [추가] 공격 비용 차감
+            money -= AttackCsost;
+
+            // [추가] 서버에 공격 요청
+            client.send("/attack");
+
+            repaint();
+        });
+
+        add(btnAttack);
+
+        add(btnRankWaiting);
         installUnitDrag();
 
         // 타이머 이미지 불러오기
@@ -98,14 +181,17 @@ class GameScreen extends JPanel {
 
         // 1초마다 남은 시간 감소
         waveTimer = new Timer(1000, e -> {
-            if (gameOver) return;
-
+            if (gameOver || isWaiting) return;
             NextTime--;
 
-            if (NextTime <= 0) {
+        if (NextTime <= 0) {
+            if (isResting) {
+                // 휴식 시간 종료
+                waveTimer.stop();
+            } else {
                 finishWave();
             }
-
+        }
             repaint();
         });
 
@@ -123,33 +209,133 @@ class GameScreen extends JPanel {
     }
 
     // 웨이브 종료 처리
+    // [수정] 웨이브 종료 처리
     private void finishWave() {
-        // 현재 남아 있는 몬스터 수 확인
-        int remainingMonsters = monsterManager.getMonsterCount();
+        if (gameOver || isWaiting || isResting) return;
 
-        // 남은 몬스터 수만큼 라이프 감소
+        int remainingMonsters = monsterManager.getTotalMonsterCount();
+
         lives -= remainingMonsters;
 
         if (lives < 0) {
-            lives = 0;
-        }
-
-        // 남은 몬스터 제거
-        // 웨이브 종료로 제거되는 몬스터는 돈을 지급하지 않음
-        monsterManager.removeAllMonsters();
-
-        // 라이프가 0이면 게임 종료
-        if (lives <= 0) {
             gameOver = true;
+
             stopGame();
+
+            // [수정] 서버에 게임 오버 전달
+            if (client != null) {
+                client.sendGameOver();
+            }
+
+            // [추가] 게임 오버 후 결과 기다리기 버튼 표시
+            btnRankWaiting.setVisible(true);
+
             repaint();
             return;
         }
 
-        // 다음 웨이브 시작
+        monsterManager.removeAllMonsters();
+
+        if (lives <= 0) {
+            gameOver = true;
+            stopGame();
+
+            // 서버에 게임 오버 전달
+            if (client != null) {
+                client.send("/gameOver");
+            }
+
+            repaint();
+            return;
+        }
+
+        // 다음 웨이브 대기
+        waveCleared = true;
+        isWaiting = true;
+
+        waveTimer.stop();
+        moveTimer.stop();
+        monsterManager.stopSpawning();
+
+        //  서버에 웨이브 종료 통보
+        if (client != null) {
+            client.send("/wave_clear");
+        }
+        repaint();
+    }
+
+    // 휴식 시작
+    private void startRest() {
+        if (gameOver) return;
+
+        isWaiting = false;
+        isResting = true;
+
+        NextTime = 10;
+        
+        btnAttack.setEnabled(true);
+
+        moveTimer.stop();
+        monsterManager.stopSpawning();
+
+        waveTimer.start();
+
+        repaint();
+    }
+
+    // 다음 웨이브 시작
+    private void startNextWave() {
+        if (gameOver) return;
+
         wave++;
+
         NextTime = 30;
-        monsterManager.startWave(wave);
+
+        isResting = false;
+        isWaiting = false;
+        waveCleared = false;
+
+        btnAttack.setEnabled(false);
+
+        monsterManager.startWave(wave, plusMonsters);
+
+        plusMonsters = 0;
+
+        waveTimer.start();
+        moveTimer.start();
+
+        repaint();
+    }
+
+    //  서버 메시지 수신 처리
+    public void receiveServerMessage(String message) {
+
+        if (message.equals("/waiting")) {
+            isWaiting = true;
+
+            waveTimer.stop();
+            moveTimer.stop();
+
+            repaint();
+        }
+
+        else if (message.equals("/rest")) {
+            startRest();
+        }
+
+        else if (message.startsWith("/summon ")) {
+            try {
+                int count = Integer.parseInt(message.substring(8).trim());
+                plusMonsters += count;
+
+            } catch (NumberFormatException e) {
+                System.out.println("추가 몬스터 수신 오류: " + message);
+            }
+        }
+
+        else if (message.equals("/next_wave")) {
+            startNextWave();
+        }
     }
 
     // 다른 클래스에서 돈을 추가할 때 사용하는 함수
@@ -327,6 +513,12 @@ class GameScreen extends JPanel {
 
             g.setFont(new Font("Arial", Font.PLAIN, 18));
             g.drawString("최종 Wave: " + wave, 180, 310);
+
+            // 순위 대기 상태 안내
+            if (rankWaiting) {
+                g.setFont(new Font("맑은 고딕", Font.BOLD, 16));
+                g.drawString("최종 순위를 기다리는 중입니다.", 105, 430);
+            }
         }
     }
 

@@ -18,6 +18,8 @@ public class WaitingRoom extends JFrame {
     private boolean isHost;
     private boolean isReady = false;
     private boolean isReturning = false;
+    // 최종 순위를 이미 받았는지 확인
+    private boolean rankResultReceived = false;
 
     private JLabel lblCount;
     private JLabel lblStatus;
@@ -482,11 +484,95 @@ private void sendChat() {
                 break;
 
             // 다른 참가자의 게임 상태
+            case "/waiting":
+            case "/rest":
+            case "/next_wave":
+            case "/summon":
+                if (gameScreen != null) {
+                    gameScreen.receiveServerMessage(message);
+                }
+                break;
+            // 플레이어 탈락 및 순위 갱신
+            case "/rank_update":
+                appendChat("[SYSTEM] 탈락 순위: " + content);
+                break;
+            // 탈락한 플레이어에게 결과 대기 안내
+            case "/rank_waiting":
+                // 최종 결과를 이미 받았다면 대기 화면으로 변경하지 않는다.
+                if (!rankResultReceived) {
+                    showRankWaitingScreen();
+                }
+                break;
+
+            // 최종 순위 결과
+            case "/rank_result":
+                 // 최종 결과 수신 여부 저장
+                rankResultReceived = true;
+                showRankResult(content);
+                break;
             case "/state":
 
                 // 게임 상태 처리는 게임 로직에서 연결한다.
                 break;
         }
+    }
+
+    // [추가] 최종 순위를 기다리는 화면
+    private void showRankWaitingScreen() {
+
+        JPanel panel = new JPanel(new BorderLayout());
+
+        JLabel label = new JLabel(
+            "게임이 종료되었습니다. 최종 순위를 기다리는 중입니다.",
+            SwingConstants.CENTER
+        );
+
+        label.setFont(new Font("맑은 고딕", Font.BOLD, 20));
+
+        panel.add(label, BorderLayout.CENTER);
+
+        setContentPane(panel);
+        revalidate();
+        repaint();
+    }
+
+    // [추가] 최종 순위 표시
+    private void showRankResult(String content) {
+
+        JPanel panel = new JPanel(new BorderLayout(10, 10));
+
+        JLabel title = new JLabel(
+            "최종 게임 순위",
+            SwingConstants.CENTER
+        );
+
+        title.setFont(new Font("맑은 고딕", Font.BOLD, 24));
+
+        JTextArea resultArea = new JTextArea();
+        resultArea.setEditable(false);
+        resultArea.setFont(new Font("맑은 고딕", Font.PLAIN, 18));
+
+        String[] rankData = content.split(";");
+
+        for (String rank : rankData) {
+
+            if (!rank.trim().isEmpty()) {
+                resultArea.append(rank + "\n");
+            }
+        }
+
+        panel.add(title, BorderLayout.NORTH);
+        panel.add(new JScrollPane(resultArea), BorderLayout.CENTER);
+
+        JButton btnExit = new JButton("메인 화면");
+
+        btnExit.addActionListener(e -> returnToMain());
+
+        panel.add(btnExit, BorderLayout.SOUTH);
+
+        setContentPane(panel);
+        revalidate();
+        repaint();
     }
 
     // 참가자 목록을 갱신한다.
@@ -591,7 +677,7 @@ private void sendChat() {
             client.close();
         }
 
-        if (isHost && server != null) {
+        if (isHost && server != null && gameScreen == null) {
             server.stopServer();
         }
 
@@ -666,7 +752,7 @@ private void sendChat() {
         );
 
         // 중앙에 게임 보드를 배치한다.
-        gameScreen = new GameScreen();
+        gameScreen = new GameScreen(client);
 
         matchPanel.add(
             gameScreen,

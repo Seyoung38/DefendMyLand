@@ -114,7 +114,7 @@ public class MonsterManager {
     private final ArrayList<Monster> monsters = new ArrayList<>();
 
     // 일정 시간마다 몬스터 생성
-    private final Timer spawnTimer =
+    private final Timer spawnTimer =                                                
         new Timer(SPAWN_INTERVAL_MS, e -> spawnNextMonster());
 
     private int remainingToSpawn;
@@ -132,10 +132,15 @@ public class MonsterManager {
         return hp;
     }
 
-    // 새로운 웨이브 시작
     public void startWave(int wave) {
+        startWave(wave, 0);
+    }
+
+    // 새로운 웨이브 시작
+    public void startWave(int wave, int extraMonsters) {
+        spawnTimer.stop();
         spawnHp = calculateHp(wave);
-        remainingToSpawn = MONSTER_PER_WAVE;
+        remainingToSpawn = MONSTER_PER_WAVE + Math.max(0, extraMonsters);
 
         // 홀수 웨이브는 슬라임부터, 짝수 웨이브는 오크부터 생성
         nextType = (wave % 2 == 1)
@@ -184,6 +189,11 @@ public class MonsterManager {
     // 현재 화면에 남아 있는 몬스터 수 반환
     public int getMonsterCount() {
         return monsters.size();
+    }
+
+    // 화면에 남은 몬스터 + 아직 생성되지 않은 몬스터 수 반환
+    public int getTotalMonsterCount() {
+        return monsters.size() + remainingToSpawn;
     }
 
     // 웨이브 종료 시 남은 몬스터 전체 제거
