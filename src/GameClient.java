@@ -141,6 +141,21 @@ public class GameClient {
         send("/state " + state);
     }
 
+    // 웨이브 종료 통보
+    public void sendWaveClear() {
+        send("/wave_clear");
+    }
+
+    // 플레이어 게임 오버 통보
+    public void sendGameOver() {
+        send("/gameOver");
+    }
+
+    // 게임 오버 화면에서 나가기 및 최종 순위 대기 요청
+    public void sendLeaveGame() {
+        send("/leaveGame");
+    }
+
     /**
      * 서버 연결 종료
      */
