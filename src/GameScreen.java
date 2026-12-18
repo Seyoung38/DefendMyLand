@@ -114,8 +114,19 @@ class GameScreen extends JPanel {
         // 25ms마다 몬스터 이동
         moveTimer = new Timer(25, e -> {
             if (gameOver) return;
-
+			
+			//몬스터 이동
             monsterManager.moveMonsters();
+
+			//유닛 공격 상태 및 애니메이션 갱신
+			unitManager.updateUnits(
+				monsterManager,
+				GRID_X,
+				GRID_Y,
+				CELL_SIZE,
+				draggedCell
+			);
+
             repaint();
         });
 
@@ -141,6 +152,7 @@ class GameScreen extends JPanel {
         // 라이프가 0이면 게임 종료
         if (lives <= 0) {
             gameOver = true;
+			draggedCell = -1;
             stopGame();
             repaint();
             return;
@@ -203,6 +215,8 @@ class GameScreen extends JPanel {
                 if (!unitManager.hasUnit(cell)) return;
 
                 draggedCell = cell;
+
+				unitManager.cancelAttack(cell);
 
                 dragCenter.setLocation(
                     GRID_X + (cell % GRID_COUNT) * CELL_SIZE + CELL_SIZE / 2,
@@ -278,6 +292,16 @@ class GameScreen extends JPanel {
         super.paintComponent(g);
 
         drawBoardBackground(g);
+
+		//드래그 중인 유닛의 공격 범위 표시
+		if(draggedCell != -1){
+			unitManager.drawAttackRange(
+				g,
+				draggedCell,
+				dragCenter.x,
+				dragCenter.y
+			);
+		}
 
         // 유닛과 몬스터 그리기
         unitManager.drawUnits(g, GRID_X, GRID_Y, CELL_SIZE, draggedCell);
