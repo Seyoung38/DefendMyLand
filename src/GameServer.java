@@ -1,10 +1,10 @@
 
 import java.io.*;
 import java.net.*;
-import java.util.Vector;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Random;
+import java.util.Vector;
 
 public class GameServer {
 
@@ -461,8 +461,26 @@ public class GameServer {
                 player.name + " 탈락 / " + player.rank + "위"
             );
 
-            // 생존자가 없으면 최종 순위 발표
-            if (alivePlayers == 0) {
+            // 마지막 생존자 1위 확정
+            if(alivePlayers == 1){
+                for(ClientHandler survivor : clients){
+                    // 이미 탈락한  플레이어 제외
+                    if(survivor.gameOver) continue;
+
+                    // 마지막 생존자의 순위를 1위로 설정
+                    survivor.rank = 1;
+
+                    //최종 순위 목록에 추가
+                    rankings.add(
+                        new RankEntry(survivor.name, 1)
+                    );
+
+                    break;
+                }
+            }
+
+            // 생존자가 1명 이하이면 게임 종료
+            if (alivePlayers <= 1) {
                 finishRanking();
             }
         }
@@ -624,7 +642,7 @@ public class GameServer {
                     return;
                 }
 
-                // 한 명만 살아 있어도 계속 진행
+                // 생존자가 없는 경우 예외 처리
                 if (alivePlayers <= 0) {
                     finishRanking();
                     return;

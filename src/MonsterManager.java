@@ -15,6 +15,12 @@ public class MonsterManager {
     private static final int HP_BAR_GAP = -3;
     private static final int ANIMATION_DELAY = 4;
     private static final int[] BOUNCE = {0, -1, -2, -1};
+    private final Runnable onKill;
+
+    // 몬스터 처치 시 실행할 동작
+    MonsterManager(Runnable onKill) {
+        this.onKill = onKill;
+    }
 
     // 몬스터가 이동할 경로
     private static final Point[] PATH = {
@@ -273,11 +279,12 @@ public class MonsterManager {
         }
         if(!monsters.contains(target)) return;
 
+        // 공격력만큼 체력 감소
         target.currentHp = Math.max(0, target.currentHp - damage);
 
         //체력 0이 되면 몬스터 제거
-        if(target.currentHp <= 0) {
-            monsters.remove(target);
+        if(target.currentHp <= 0 && monsters.remove(target)) {
+            onKill.run();
         }
     }
 
@@ -308,5 +315,47 @@ public class MonsterManager {
     // 몬스터 생성 중지
     public void stopSpawning() {
         spawnTimer.stop();
+    }
+
+    // 현재 존재하는 모든 몬스터 정보를 문자열에 추가
+    void appendState(StringBuilder data){
+        for(Monster monster : monsters){
+            data.append(";M,")
+                .append(monster.type).append(',')
+                .append(monster.x).append(',')
+                .append(monster.y).append(',')
+                .append(monster.currentHp).append(',')
+                .append(monster.maxHp).append(',')
+                .append(monster.nextCorner).append(',')
+                .append(monster.animationFrame);
+        }
+    }
+
+    // 상대방 몬스터 정보를 미리보기용 객체로 복원
+    static Monster readMonster(String[] data){
+        Monster monster = new Monster(
+            MonsterType.valueOf(data[1]),
+            Integer.parseInt(data[5])
+        );
+
+        monster.x = Integer.parseInt(data[2]);
+        monster.y = Integer.parseInt(data[3]);
+        monster.currentHp = Integer.parseInt(data[4]);
+        monster.nextCorner = Integer.parseInt(data[6]);
+        monster.animationFrame = Integer.parseInt(data[7]);
+
+        // 잘못된 몬슽 정보 검사
+        if(monster.currentHp <= 0 ||
+            monster.currentHp > monster.maxHp ||
+            monster.animationFrame < 0 ||
+            monster.animationFrame >= monster.type.frameCount ||
+            monster.x < 0 || monster.x > 480 ||
+            monster.y < 0 || monster.y > 600 ||
+            monster.nextCorner < 0 || monster.nextCorner > 3){
+         
+            throw new IllegalArgumentException();
+        }
+
+        return monster;
     }
 }

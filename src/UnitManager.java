@@ -18,6 +18,9 @@ public class UnitManager {
 	// 공격 모션 중 실제 피해가 적용되는 프레임
 	private static final int HIT_FRAME = 6;
 
+	// 유닛 최대 강화 레벨
+	private static final int MAX_LEVEL = 10;
+
     private enum UnitType {
 
     	WARRIOR(
@@ -60,6 +63,9 @@ public class UnitManager {
 	//유닛 한 명의 정보와 애니메이션 상태 관리
 	private static class Unit {
 		final UnitType type;
+
+		// 유닛의 현재 강화 레벨
+		int level = 1;
 
 		// 현재 공격 대상으로 지정된 몬스터
 		MonsterManager.Monster target;
@@ -114,6 +120,7 @@ public class UnitManager {
 
 		//현재 상태에 맞는 애니메이션 재생
 		void updateAnimation(MonsterManager monsterManager){
+			int damage = type.attackPower + (level - 1);
 
 			animationTick++;
 
@@ -129,7 +136,7 @@ public class UnitManager {
 				if(animationFrame == HIT_FRAME){
 					monsterManager.applyDamage(
 						target,
-						type.attackPower
+						damage
 					);
 
 					// 피해 적용 후 공격 대상 초기화
@@ -201,6 +208,67 @@ public class UnitManager {
             && cell < units.length * units.length
             && units[cell / units.length][cell % units.length] != null;
     }
+
+	// 지정한 칸에 배치된 유닛의 현재 레벨 반환
+	int getLevel(int cell){
+		// 유닛이 없는 경우
+		if(!hasUnit(cell)) return 0;
+
+		int row = cell / units.length;
+		int col = cell % units.length;
+
+		return units[row][col].level;
+	}
+
+	// 현재 유닛 레벨에 따른 강화 성공 확률 반환
+	int upgradeChance(int cell){
+		int level = getLevel(cell);
+
+		// 빈칸 또는 최대 레벨인 경우 강화 불가능
+		if(level == 0 || level >= MAX_LEVEL) return 0;
+
+		// 강화 성공 확률 계싼
+		return 100 - (10 * level);
+	}
+
+	// 지정한 칸의 유닛 강화
+	boolean upgrade(int cell){
+		int chance = upgradeChance(cell);
+
+		// 유닛이 없는 칸은 강화 불가능
+		if(!hasUnit(cell)) return false;
+
+		int roll = random.nextInt(100);
+
+		// 강화 실패
+		if(roll >= chance){
+			return false;
+		}
+
+		int row = cell / units.length;
+		int col = cell % units.length;
+
+		// 강화 성공 시 레벨 증가
+		units[row][col].level++;
+
+		return true;
+	}
+
+	// 지정한 칸의 유닛 폐기
+	boolean discard(int cell){
+		if(!hasUnit(cell)) return false;
+
+		int row = cell / units.length;
+		int col = cell % units.length;
+
+		// 해당 칸의 유닛 제거
+		units[row][col] = null;
+
+		// 제거한 위치를 빈칸 목록에 추가
+		emptyCells.add(cell);
+
+		return true;
+	}
 
     // 출발 칸의 유닛을 빈 도착 칸으로 이동
     void moveUnit(int from, int to) {
@@ -362,5 +430,49 @@ public class UnitManager {
 		}finally{
 			g2d.dispose();
 		}
+	}
+
+	// 배치된 모든 유닛 정보를 문자열에 추가
+	void appendState(StringBuilder data){
+		for(int cell = 0; cell < units.length * units.length; cell++){
+			if(!hasUnit(cell)) continue;
+
+			Unit unit = units[cell / units.length][cell % units.length];
+
+			data.append(";U,")
+				.append(cell).append(',')
+				.append(unit.type).append(',')
+				.append(unit.level).append(',')
+				.append(unit.attacking).append(',')
+				.append(unit.animationFrame).append(',')
+				.append(unit.flip);
+		}
+	}
+
+	// 상대방 유닛 정보를 미리보기용 객체로 복원
+	void readUnit(String[] data) {
+		int cell = Integer.parseInt(data[1]);
+
+		// 잘못된 칸 번호 및 중복 배치 검사
+		if(!emptyCells.remove(Integer.valueOf(cell))){
+			throw new IllegalArgumentException();
+		}
+
+		Unit unit = new Unit(UnitType.valueOf(data[2]));
+
+		unit.level = Integer.parseInt(data[3]);
+		unit.attacking = Boolean.parseBoolean(data[4]);
+		unit.animationFrame = Integer.parseInt(data[5]);
+		unit.flip = Boolean.parseBoolean(data[6]);
+
+		//프레임 범위 검사
+		int count = unit.attacking ? ATTACK_FRAMES : IDLE_FRAMES;
+
+		if(unit.level < 1 || unit.level > MAX_LEVEL ||
+			unit.animationFrame < 0 || unit.animationFrame >= count){
+			throw new IllegalArgumentException();
+		}
+
+		units[cell / units.length][cell % units.length] = unit;
 	}
 }
