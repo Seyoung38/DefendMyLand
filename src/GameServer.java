@@ -551,22 +551,22 @@ public class GameServer {
                 !currentPhase.equals("REST") ||
                 attacker.gameOver) {
 
-                attacker.sendMessage(
-                    "/chat SYSTEM 공격은 휴식 시간에만 가능합니다."
-                );
+                // [추가] 공격 실패 메시지 전송
+                attacker.sendMessage("/attack_failed");
                 return;
             }
 
             Vector<ClientHandler> targets = new Vector<>();
 
             for (ClientHandler client : clients) {
-
                 if (client != attacker && !client.gameOver) {
                     targets.add(client);
                 }
             }
 
+            // [추가] 공격 대상이 없으면 실패 처리
             if (targets.isEmpty()) {
+                attacker.sendMessage("/attack_failed");
                 return;
             }
 

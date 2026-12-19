@@ -491,6 +491,11 @@ private void sendChat() {
                     gameScreen.receiveServerMessage(message);
                 }
                 break;
+            case "/attack_failed": // [추가] 공격 실패 메시지 전달
+                if (gameScreen != null) {
+                    gameScreen.receiveServerMessage(message);
+                }
+                break;
             // 플레이어 탈락 및 순위 갱신
             case "/rank_update":
                 appendChat("[SYSTEM] 탈락 순위: " + content);

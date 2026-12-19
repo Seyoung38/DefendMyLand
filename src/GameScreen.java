@@ -210,9 +210,15 @@ class GameScreen extends JPanel {
 				GRID_X,
 				GRID_Y,
 				CELL_SIZE,
-				draggedCell
+				draggedCell,
+                () -> addMoney(1)
 			);
 
+            // [추가] 모든 몬스터가 처치되었으면 조기 웨이브 종료
+            if (!isWaiting && !isResting &&
+                monsterManager.getTotalMonsterCount() == 0) {
+                finishWave();
+            }
             repaint();
         });
 
@@ -334,7 +340,18 @@ class GameScreen extends JPanel {
                 System.out.println("추가 몬스터 수신 오류: " + message);
             }
         }
+        // [추가] 공격 실패 시 차감한 비용 반환
+        else if (message.equals("/attack_failed")) {
 
+            money += AttackCsost;
+
+            JOptionPane.showMessageDialog(
+                this,
+                "공격할 대상이 없습니다.\n공격 비용이 반환되었습니다."
+            );
+
+        repaint();
+    }
         else if (message.equals("/next_wave")) {
             startNextWave();
         }
