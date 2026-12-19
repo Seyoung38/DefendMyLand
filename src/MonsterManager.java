@@ -267,20 +267,18 @@ public class MonsterManager {
     }
 
     //지정된 몬스터에게 피해 적용
-    boolean applyDamage(Monster target, int damage){
+    void applyDamage(Monster target, int damage){
         if(target == null || damage <= 0){
-            return false;
+            return;
         }
-        if(!monsters.contains(target)) return false;
+        if(!monsters.contains(target)) return;
 
         target.currentHp = Math.max(0, target.currentHp - damage);
 
         //체력 0이 되면 몬스터 제거
         if(target.currentHp <= 0) {
             monsters.remove(target);
-            return true; // [추가] 몬스터 처치 성공
         }
-        return false;
     }
 
     // 화면에 모든 몬스터 그리기
