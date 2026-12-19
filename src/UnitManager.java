@@ -3,11 +3,6 @@ import java.awt.*;
 import java.util.*;
 import javax.swing.*;
 
-// [추가] 몬스터 처치 시 보상 지급 인터페이스
-interface KillReward {
-    void onKill();
-}
-
 public class UnitManager {
     // 유닛 이미지의 한 프레임 크기
     private static final int FRAME_SIZE = 64;
@@ -85,7 +80,7 @@ public class UnitManager {
 		}
 
 		//유닛의 공격 상태와 애니메이션 갱신
-		void update(int x, int y, MonsterManager monsterManager, KillReward reward){
+		void update(int x, int y, MonsterManager monsterManager){
 			//공격 쿨타임 감소
 			if(cooldown > 0){
 				cooldown--;
@@ -114,11 +109,11 @@ public class UnitManager {
 				}
 			}
 
-			updateAnimation(monsterManager, reward);
+			updateAnimation(monsterManager);
 		}
 
 		//현재 상태에 맞는 애니메이션 재생
-		void updateAnimation(MonsterManager monsterManager,  KillReward reward){
+		void updateAnimation(MonsterManager monsterManager){
 
 			animationTick++;
 
@@ -132,16 +127,10 @@ public class UnitManager {
 			if(attacking){
 				// 타격 프레임에 도달하면 몬스터에게 피해 적용
 				if(animationFrame == HIT_FRAME){
-					// [수정] 몬스터 처치 여부 확인
-    				boolean killed = monsterManager.applyDamage(
-        				target,
-        				type.attackPower
-    				);
-
-					// [추가] 몬스터 처치 시 보상 지급
-    				if(killed && reward != null){
-        				reward.onKill();
-    				}
+					monsterManager.applyDamage(
+						target,
+						type.attackPower
+					);
 
 					// 피해 적용 후 공격 대상 초기화
 					target = null;
@@ -238,8 +227,7 @@ public class UnitManager {
 		int gridX,
 		int gridY,
 		int cellSize,
-		int draggedCell,
-		KillReward reward
+		int draggedCell
 	){
 		for(int row = 0; row < units.length; row++){
 			for(int col = 0; col < units[row].length; col++){
@@ -259,7 +247,7 @@ public class UnitManager {
 				int centerY = gridY + row * cellSize + cellSize /2;
 
 				// 유닛의 공격 상태 및 애니메이션 갱신
-				unit.update(centerX, centerY, monsterManager, reward);
+				unit.update(centerX, centerY, monsterManager);
 			}
 		}
 	}
@@ -376,5 +364,3 @@ public class UnitManager {
 		}
 	}
 }
-
-
