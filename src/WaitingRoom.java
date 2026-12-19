@@ -507,10 +507,28 @@ private void sendChat() {
             case "/rank_result":
                  // 최종 결과 수신 여부 저장
                 rankResultReceived = true;
+
+                // 모든 플레이어의 게임 동작 중지
+                if(gameScreen != null){
+                    gameScreen.stopGame();
+                }
+
+                // 최종 순위 화면 표시
                 showRankResult(content);
                 break;
+            // 상대방 게임 상태 수신
             case "/state":
+                //닉네임과 게임 상태 데이터 분리
+                String[] parts = content.split(" ", 2);
 
+                if(parts.length == 2){
+                    // 해당 닉네임의 미리보기 화면 검색
+                    PlayerPreview preview = previews.get(parts[0]);
+
+                    if(preview != null){
+                        preview.updateState(parts[1]);
+                    }
+                }
                 // 게임 상태 처리는 게임 로직에서 연결한다.
                 break;
         }
